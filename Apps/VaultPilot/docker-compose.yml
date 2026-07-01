@@ -1,0 +1,111 @@
+name: vaultpilot
+
+services:
+  vaultpilot:
+    image: ghcr.io/sebhosting/vaultpilot-backend@sha256:9b2a6fd0bfba321f76516f2c744b41adad1c548ee6de64b58428bbcf0da6c8a3
+    container_name: vaultpilot
+    restart: unless-stopped
+    network_mode: bridge
+    user: "1000:1000"
+    ports:
+      - target: 8585
+        published: "8585"
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: /DATA/AppData/$AppID/config
+        target: /data/config
+      - type: bind
+        source: /DATA/AppData/$AppID/backups
+        target: /data/backups
+      - type: bind
+        source: /DATA/AppData/$AppID/sources
+        target: /data/sources
+      - type: bind
+        source: /DATA/AppData/$AppID/age
+        target: /data/age
+    environment:
+      NODE_ENV: production
+      PORT: "8585"
+      VAULTPILOT_BACKUP_DIR: /data/backups
+      VAULTPILOT_AGE_IDENTITY_FILE: /data/age/vaultpilot.agekey
+      VAULTPILOT_ENABLE_SCHEDULES: "false"
+      VAULTPILOT_OWNER_UI_ENABLED: "false"
+      VAULTPILOT_LICENSE_SERVER_URL: https://vaultpilot.sebhosting.com/api/vaultpilot
+      VAULTPILOT_MAX_TOTAL_BYTES: "107374182400"
+      VAULTPILOT_MANUAL_RETENTION_DAYS: "30"
+      VAULTPILOT_RESTORE_TEST_RETENTION_DAYS: "7"
+      VAULTPILOT_RETENTION_KEEP_DAILY: "7"
+      VAULTPILOT_RETENTION_KEEP_WEEKLY: "4"
+      VAULTPILOT_RETENTION_KEEP_MONTHLY: "3"
+      VAULTPILOT_STORAGE_MAX_PERCENT: "80"
+      VAULTPILOT_STORAGE_PRUNE_TARGET_PERCENT: "70"
+      VAULTPILOT_BACKUP_SETS_JSON: '[{"name":"default","description":"Default CasaOS app data source","sources":[{"sourcePath":"/data/sources/default","archivePath":"default"}]}]'
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        mkdir -p /data/config /data/backups /data/sources/default /data/age
+        if [ ! -f /data/config/api-key ]; then
+          umask 077
+          tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 48 > /data/config/api-key
+          printf '\n' >> /data/config/api-key
+        fi
+        if [ ! -f /data/age/vaultpilot.agekey ]; then
+          umask 077
+          age-keygen -o /data/age/vaultpilot.agekey
+        fi
+        export VAULTPILOT_API_KEY="$(cat /data/config/api-key)"
+        exec node dist/index.js
+
+x-casaos:
+  app_id: com.sebhosting.vaultpilot
+  architectures:
+    - amd64
+  main: vaultpilot
+  author: SEBHosting
+  category: Backup
+  developer: SEBHosting
+  tagline:
+    en_US: Verify backups before trusting them
+  title:
+    en_US: VaultPilot
+  description:
+    en_US: VaultPilot is self-hosted backup and restore-verification software. It creates encrypted local archives, records backup history, and verifies that a backup can be decrypted and extracted before it is trusted.
+  icon: https://vaultpilot.sebhosting.com/images/vaultpilot-hero-v1.webp
+  thumbnail: https://vaultpilot.sebhosting.com/images/vaultpilot-hero-v1.webp
+  screenshot_link:
+    - https://vaultpilot.sebhosting.com/images/vaultpilot-hero-v1.webp
+  index: /
+  port_map: "8585"
+  version: "1.0.2"
+  update_at: "2026-07-01"
+  website: https://vaultpilot.sebhosting.com
+  repo: https://vaultpilot.sebhosting.com/documents
+  support: https://vaultpilot.sebhosting.com/contact
+  docs: https://vaultpilot.sebhosting.com/documents
+  tips:
+    before_install:
+      en_US: VaultPilot generates a local API key at /DATA/AppData/vaultpilot/config/api-key on first start. Use that value to unlock the dashboard.
+  envs:
+    - container: TZ
+      description:
+        en_US: Optional timezone for logs and schedules.
+  ports:
+    - container: "8585"
+      description:
+        en_US: VaultPilot web dashboard.
+  volumes:
+    - container: /data/config
+      description:
+        en_US: Local API key and runtime configuration.
+    - container: /data/backups
+      description:
+        en_US: Encrypted VaultPilot backup archives and metadata.
+    - container: /data/sources
+      description:
+        en_US: Default local source folder for app-managed backup tests.
+    - container: /data/age
+      description:
+        en_US: Local age encryption identity generated on first start.
